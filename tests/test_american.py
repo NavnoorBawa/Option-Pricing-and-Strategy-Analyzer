@@ -660,9 +660,14 @@ def test_batches_are_grouped_by_one_sort():
         )
         assert values[i] == pytest.approx(expected, rel=1e-14)
     keys = (np.repeat(np.arange(2000.0), 200), np.zeros(400_000), np.tile(np.arange(2.0), 200_000), np.ones(400_000))
-    start = time.perf_counter()
     groups = am._groups(*keys)
-    seconds = time.perf_counter() - start
     assert len(groups) == 4000 and sum(rows.size for _, rows in groups) == 400_000
     assert all(np.all(keys[0][rows] == key[0]) and np.all(keys[2][rows] == key[2]) for key, rows in groups)
-    assert seconds <= 0.5
+    # The fastest of three runs: one run took 0.65 s in the Nightly of 2 December, its workers sharing the runner's
+    # cores with the other test processes, while a scan per group takes over a second on every run.
+    seconds = []
+    for _ in range(3):
+        start = time.perf_counter()
+        am._groups(*keys)
+        seconds.append(time.perf_counter() - start)
+    assert min(seconds) <= 0.5, seconds
