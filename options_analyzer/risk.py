@@ -305,11 +305,14 @@ def tail_measures(pnl: np.ndarray, confidence: float) -> tuple[float, float]:
 def _settlement_days(
     strategy: Strategy, market: Market, horizon_days: int, horizon_years: float | None = None
 ) -> dict[int, int]:
-    """Index of every option leg expiring before the horizon -> trading day it settles on.
+    """Index of every option leg expiring by the horizon -> trading day it settles on.
 
     A leg settles at the close of the first trading day on or after its expiry, which is the horizon itself for a
-    leg that expires during the horizon's last day (a 30-day option at a 21-day horizon: 20.7 trading days). The
-    horizon's ``horizon_years`` (default ``horizon_days / 252``) are shared equally among its days.
+    leg that expires during the horizon's last day (a 30-day option at a 21-day horizon: 20.7 trading days) or at
+    its close: a 1-day option over a 1-day horizon on the calendar clock from a weekday's close, where the two are
+    the same 1/365 year (it was left alive, so the caption counted no settled legs Monday to Thursday and the
+    delta-gamma comparator was evaluated at expiry, while from a Friday's close, 3/365, it settled). The horizon's
+    ``horizon_years`` (default ``horizon_days / 252``) are shared equally among its days.
     """
     per_day = (horizon_days / TRADING_DAYS if horizon_years is None else horizon_years) / horizon_days
     days = {}
@@ -317,7 +320,7 @@ def _settlement_days(
         if leg.is_option:
             expiry = market.expiry if leg.expiry is None else leg.expiry
             expiry_days = expiry / per_day
-            if expiry_days < horizon_days - 1e-9:
+            if expiry_days <= horizon_days + 1e-9:
                 days[i] = int(min(max(math.ceil(expiry_days - 1e-9), 1), horizon_days))
     return days
 

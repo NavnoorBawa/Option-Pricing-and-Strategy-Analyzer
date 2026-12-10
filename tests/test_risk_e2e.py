@@ -176,6 +176,11 @@ def test_stress_amounts_are_whole_and_clear_of_the_bars_and_names(chromium, app_
     # phone: they now sit above their bars, inside the plot and clear of every bar, and the plot takes the width.
     page = _risk(chromium, app_url, "report=Stress", width=width, scheme=scheme, touch=width < 600)
     try:
+        # Plotly draws the chart after the run is over: a second after it (_settle) was not always enough on a busy
+        # runner, and the chart had no plot yet (the Nightly of 4 and 5 December: "Cannot read properties of null").
+        page.locator(".st-key-chart_stress_chart svg.main-svg .barlayer .point path").first.wait_for(
+            state="visible", timeout=60_000
+        )
         found = page.evaluate(_BAR_LABELS)
         amounts = [label for label in found["labels"] if re.fullmatch(r"[+−]\$[0-9,]+(\.[0-9]{2})?", label["label"])]
         names = [label for label in found["labels"] if label not in amounts]

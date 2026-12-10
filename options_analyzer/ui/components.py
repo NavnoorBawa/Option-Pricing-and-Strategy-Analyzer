@@ -59,9 +59,12 @@ _DELTA_CHAR_EM = {
     "s": 0.487, "t": 0.351, "u": 0.568, "v": 0.492, "w": 0.768, "x": 0.507, "y": 0.499, "z": 0.464,
     "$": 0.598, "–": 0.588,
 }  # fmt: skip
-#: Room to spare on every value and delta (about 2 px and 1 px on a desktop), for browsers that round the glyph widths
-#: differently.
+#: Room to spare, in ems of the value's font size, in the size the values shrink to on a narrow screen (a CSS
+#: ``calc`` of the row's width, where the glyphs' rounding cannot be modelled).
 _VALUE_SPARE_EM = 0.1
+#: Room to spare on a value or delta modelled glyph by glyph: a quarter pixel, for the 1/64 px steps of Chromium's
+#: layout.
+_TEXT_SPARE_PX = 0.25
 #: Card padding and border, the label's help icon and its margin, and the gap between cards (gap="small").
 _CARD_CHROME_PX, _HELP_ICON_PX, _CARD_GAP_PX = 28.0, 19.25, 14.0
 #: Smallest value size on a narrow screen, where the values shrink so that the cards of a group stay side by side
@@ -78,6 +81,17 @@ def _value_em(value: str) -> float:
     return sum(_CHAR_EM.get(c, _DIGIT_EM) for c in value) + _VALUE_SPARE_EM
 
 
+def _value_px(value: str, px: float = _VALUE_PX) -> float:
+    """Width in px of a card value at ``px``, in whichever browser lays it out wider, with a little room to spare.
+
+    macOS and Windows place glyphs at fractional positions, so the value takes the sum of its advances; Chromium on
+    Linux snaps each advance of the large Medium digits to whole pixels, rounding it to the nearest. A digit at
+    22.75 px is 14 px there, not 13.65, and a comma 7, not 6.6: the forward's "5,813.91" takes 98 px, not 95.1, and
+    a model of fractional advances with 0.1 em to spare (97.4 px) cut it off by 0.6 px on Linux browsers."""
+    advances = [_CHAR_EM.get(c, _DIGIT_EM) * px for c in value]
+    return max(sum(advances), sum(math.floor(a + 0.5) for a in advances)) + _TEXT_SPARE_PX
+
+
 def _label_px(text: str) -> float:
     """Width in px of a card label on one line, in capitals with their letter-spacing."""
     widest = max(_LABEL_CHAR_EM.values())
@@ -90,8 +104,10 @@ def _delta_px(text: str) -> float:
     if not text:
         return 0.0
     widest = max(_DELTA_CHAR_EM.values())
-    em = sum(_DELTA_CHAR_EM.get(c, widest) for c in text.replace("\\$", "$")) + _VALUE_SPARE_EM
-    return _DELTA_PX * em + _DELTA_PADDING_PX
+    # The small Regular glyphs come out narrower on Linux, whose hinting tightens them ("10.45% of S" is 66 px there
+    # and 67.8 on a Mac, "calendar days" 74 and 76.5), so their fractional advances cover both.
+    glyphs = _DELTA_PX * sum(_DELTA_CHAR_EM.get(c, widest) for c in text.replace("\\$", "$"))
+    return glyphs + _TEXT_SPARE_PX + _DELTA_PADDING_PX
 
 
 def _card_width(
@@ -110,7 +126,7 @@ def _card_width(
         return width(text)
 
     label_px = longest(label, _label_px) + _HELP_ICON_PX
-    return max(value_px * _value_em(value), label_px, longest(delta, _delta_px)) + _CARD_CHROME_PX
+    return max(_value_px(value, value_px), label_px, longest(delta, _delta_px)) + _CARD_CHROME_PX
 
 
 def _texts(card: Card) -> tuple[str, str, str]:
